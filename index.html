@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sastrería - Gestión de Pedidos</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        fontSize: { base: '18px' },
+        colors: {
+          dark: {
+            bg: '#1a1f2b',
+            card: '#242b3b',
+            border: '#343b4d',
+            text: '#e5e7eb',
+            muted: '#9ca3af'
+          }
+        }
+      }
+    }
+  }
+</script>
+<style>
+  html { font-size: 18px; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; }
+  .btn { @apply px-5 py-3 rounded-lg font-semibold transition-all duration-200 flex items-center justify-center gap-2 text-base; }
+  .btn-primary { @apply bg-blue-600 hover:bg-blue-700 text-white shadow-md; }
+  .btn-success { @apply bg-green-600 hover:bg-green-700 text-white shadow-md; }
+  .btn-warning { @apply bg-yellow-500 hover:bg-yellow-600 text-white shadow-md; }
+  .btn-danger { @apply bg-red-600 hover:bg-red-700 text-white shadow-md; }
+  .btn-secondary { @apply bg-gray-500 hover:bg-gray-600 text-white shadow-md; }
+  .input-field { @apply w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-dark-border bg-white dark:bg-dark-card text-gray-900 dark:text-dark-text focus:outline-none focus:border-blue-500 text-base; }
+  .label { @apply block font-semibold mb-1 text-gray-800 dark:text-gray-200; }
+  .card { @apply bg-white dark:bg-dark-card rounded-xl shadow-lg p-5 border border-gray-200 dark:border-dark-border; }
+  .dark body { background-color: #1a1f2b; color: #e5e7eb; }
+  body { background-color: #f3f4f6; color: #1f2937; transition: background-color 0.3s; }
+  .status-completada { @apply bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 border-green-500; }
+  .status-aplazada { @apply bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200 border-yellow-500; }
+  .status-descartada { @apply bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200 border-red-500; }
+  .status-pendiente { @apply bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 border-blue-500; }
+  .scrollbar::-webkit-scrollbar { width: 8px; }
+  .scrollbar::-webkit-scrollbar-thumb { background: #6b7280; border-radius: 4px; }
+  .listening { animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0.7);} 50%{box-shadow:0 0 0 12px rgba(239,68,68,0);} }
+  .modal-overlay { @apply fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4; }
+  .modal-content { @apply bg-white dark:bg-dark-card rounded-xl shadow-2xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- LOGIN SCREEN -->
+<div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+  <div class="card w-full max-w-md">
+    <div class="text-center mb-6">
+      <i class="fas fa-scissors text-5xl text-blue-600 mb-3"></i>
+      <h1 class="text-3xl font-bold">Sastrería</h1>
+      <p class="text-gray-600 dark:text-gray-400">Gestión de Pedidos</p>
+    </div>
+    <form id="loginForm" class="space-y-4">
+      <div>
+        <label class="label">Correo Electrónico</label>
+        <input type="email" id="loginEmail" class="input-field" required value="demo@ejemplo.com" />
+      </div>
+      <div>
+        <label class="label">Contraseña</label>
+        <input type="password" id="loginPass" class="input-field" required value="123456" />
+      </div>
+      <button type="submit" class="btn btn-primary w-full"><i class="fas fa-sign-in-alt"></i> Iniciar Sesión</button>
+      <p id="loginError" class="text-red-600 text-center hidden">Usuario o contraseña incorrectos</p>
+      <p class="text-sm text-center text-gray-500">Demo: demo@ejemplo.com / 123456</p>
+    </form>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" class="hidden min-h-screen">
+  <!-- HEADER -->
+  <header class="bg-white dark:bg-dark-card shadow-md sticky top-0 z-40 border-b border-gray-200 dark:border-dark-border">
+    <div class="container mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <i class="fas fa-scissors text-2xl text-blue-600"></i>
+        <h1 class="text-xl font-bold hidden sm:block">Sastrería</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="toggleDark" class="btn btn-secondary p-3" title="Modo oscuro">
+          <i class="fas fa-moon"></i>
+        </button>
+        <button id="openAgendaBtn" class="btn btn-primary p-3 lg:hidden" title="Agenda">
+          <i class="fas fa-calendar-day"></i>
+        </button>
+        <button id="logoutBtn" class="btn btn-danger"><i class="fas fa-sign-out-alt"></i> <span class="hidden sm:inline">Salir</span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="bg-white dark:bg-dark-card border-b border-gray-200 dark:border-dark-border">
+    <div class="container mx-auto px-4 flex gap-2 overflow-x-auto">
+      <button data-tab="pedidos" class="tab-btn px-5 py-3 font-semibold border-b-4 border-blue-600 text-blue-600">
+        <i class="fas fa-plus-circle"></i> Nuevo Pedido
+      </button>
+      <button data-tab="historial" class="tab-btn px-5 py-3 font-semibold border-b-4 border-transparent text-gray-600 dark:text-gray-300">
+        <i class="fas fa-history"></i> Historial
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <div class="container mx-auto px-4 py-6">
+    <div class="flex gap-6">
+      <!-- CENTRAL AREA -->
+      <main class="flex-1 min-w-0">
+        <!-- TAB: PEDIDOS -->
+        <section id="tab-pedidos" class="tab-content">
+          <div class="card">
+            <h2 class="text-2xl font-bold mb-4"><i class="fas fa-file-invoice"></i> <span id="formTitle">Nuevo Pedido</span></h2>
+            <form id="orderForm" class="space-y-5">
+              <input type="hidden" id="orderId" />
+
+              <!-- CLIENT DATA -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="label">Nombre del Cliente *</label>
+                  <input type="text" id="clientName" class="input-field" required />
+                </div>
+                <div>
+                  <label class="label">Teléfono *</label>
+                  <input type="tel" id="clientPhone" class="input-field" required />
+                </div>
+              </div>
+
+              <!-- MEDIDAS -->
+              <div>
+                <h3 class="text-lg font-bold mb-3"><i class="fas fa-ruler"></i> Medidas</h3>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3" id="measuresGrid">
+                  <!-- Se generan dinámicamente -->
+                </div>
+              </div>
+
+              <!-- ITEMS -->
+              <div>
+                <div class="flex justify-between items-center mb-3">
+                  <h3 class="text-lg font-bold"><i class="fas fa-list"></i> Ítems del Pedido</h3>
+                  <button type="button" id="addItemBtn" class="btn btn-primary"><i class="fas fa-plus"></i> Agregar Ítem</button>
+                </div>
+                <div id="itemsContainer" class="space-y-3"></div>
+              </div>
+
+              <!-- PAYMENT & DELIVERY -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="label">Fecha de Entrega</label>
+                  <input type="date" id="deliveryDate" class="input-field" />
+                </div>
+                <div>
+                  <label class="label">Estado de Pago</label>
+                  <select id="paymentStatus" class="input-field">
+                    <option value="pendiente">Pendiente</option>
+                    <option value="efectivo">Pagado en Efectivo</option>
+                    <option value="transferencia">Pagado por Transferencia</option>
+                    <option value="cancelado">Cancelado</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="label">Total a Pagar (editable)</label>
+                <input type="number" id="totalAmount" class="input-field text-xl font-bold" step="0.01" min="0" />
+                <p class="text-sm text-gray-500 mt-1">Se calcula automáticamente pero puede editarlo manualmente.</p>
+              </div>
+
+              <div class="flex flex-wrap gap-3">
+                <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Guardar Pedido</button>
+                <button type="button" id="resetFormBtn" class="btn btn-secondary"><i class="fas fa-eraser"></i> Limpiar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB: HISTORIAL -->
+        <section id="tab-historial" class="tab-content hidden">
+          <div class="card">
+            <h2 class="text-2xl font-bold mb-4"><i class="fas fa-history"></i> Historial de Pedidos</h2>
+            <div class="mb-4">
+              <input type="text" id="searchInput" class="input-field" placeholder="🔍 Buscar por nombre o teléfono..." />
+            </div>
+            <div id="historyList" class="space-y-3"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- RIGHT PANEL: AGENDA -->
+      <aside id="agendaPanel" class="hidden lg:block w-full lg:w-96 flex-shrink-0">
+        <div class="card sticky top-24">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-bold"><i class="fas fa-calendar-day"></i> Agenda del Día</h2>
+            <button id="closeAgendaBtn" class="lg:hidden btn btn-secondary p-2"><i class="fas fa-times"></i></button>
+          </div>
+          <div id="agendaList" class="space-y-3 max-h-[70vh] overflow-y-auto scrollbar"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: DETAIL -->
+<div id="detailModal" class="modal-overlay hidden">
+  <div class="modal-content">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-2xl font-bold"><i class="fas fa-file-alt"></i> Detalle del Pedido</h2>
+      <button onclick="closeModal('detailModal')" class="btn btn-secondary p-2"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="detailContent"></div>
+  </div>
+</div>
+
+<script>
+/* ========== CONSTANTS ========== */
+const MEASURES = ['Pecho','Cintura','Cadera','Espalda','Largo Manga','Largo Pantalón','Hombro','Cuello','Muslo','Rodilla'];
+const MAX_ITEMS = 20;
+const CREDENTIALS = { email: 'demo@ejemplo.com', pass: '123456' };
+
+/* ========== STATE ========== */
+let state = {
+  orders: JSON.parse(localStorage.getItem('orders') || '[]'),
+  currentEditId: null,
+  isListening: false,
+  currentListeningItemIdx: null
+};
+
+/* ========== UTILS ========== */
+const $ = (id) => document.getElementById(id);
+const saveOrders = () => localStorage.setItem('orders', JSON.stringify(state.orders));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ========== AUTH ========== */
+function checkAuth() {
+  const session = localStorage.getItem('session');
+  if (session === 'true') {
+    $('loginScreen').classList.add('hidden');
+    $('mainApp').classList.remove('hidden');
+    renderAll();
+  }
+}
+
+$('loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = $('loginEmail').value.trim();
+  const pass = $('loginPass').value;
+  if (email === CREDENTIALS.email && pass === CREDENTIALS.pass) {
+    localStorage.setItem('session', 'true');
+    $('loginError').classList.add('hidden');
+    $('loginScreen').classList.add('hidden');
+    $('mainApp').classList.remove('hidden');
+    renderAll();
+  } else {
+    $('loginError').classList.remove('hidden');
+  }
+});
+
+$('logoutBtn').addEventListener('click', () => {
+  localStorage.removeItem('session');
+  location.reload();
+});
+
+/* ========== DARK MODE ========== */
+function initDarkMode() {
+  const dark = localStorage.getItem('darkMode') === 'true';
+  if (dark) document.documentElement.classList.add('dark');
+  updateDarkIcon();
+}
+function updateDarkIcon() {
+  const isDark = document.documentElement.classList.contains('dark');
+  $('toggleDark').innerHTML = isDark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+}
+$('toggleDark').addEventListener('click', () => {
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('darkMode', document.documentElement.classList.contains('dark'));
+  updateDarkIcon();
+});
+
+/* ========== TABS ========== */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.remove('border-blue-600','text-blue-600');
+      b.classList.add('border-transparent','text-gray-600','dark:text-gray-300');
+    });
+    btn.classList.add('border-blue-600','text-blue-600');
+    btn.classList.remove('border-transparent','text-gray-600','dark:text-gray-300');
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+    $('tab-' + btn.dataset.tab).classList.remove('hidden');
+    if (btn.dataset.tab === 'historial') renderHistory();
+  });
+});
+
+/* ========== AGENDA PANEL MOBILE ========== */
+$('openAgendaBtn').addEventListener('click', () => $('agendaPanel').classList.remove('hidden'));
+$('closeAgendaBtn').addEventListener('click', () => $('agendaPanel').classList.add('hidden'));
+
+/* ========== MEASURES GRID ========== */
+function renderMeasures() {
+  const grid = $('measuresGrid');
+  grid.innerHTML = MEASURES.map(m => `
+    <div>
+      <label class="label text-sm">${m}</label>
+      <input type="text" data-measure="${m}" class="input-field text-sm py-2" placeholder="cm" />
+    </div>
+  `).join('');
+}
+
+/* ========== ITEMS ========== */
+function renderItems(items = []) {
+  const container = $('itemsContainer');
+  if (items.length === 0) items = [{ description: '', cost: 0 }];
+  container.innerHTML = items.map((item, idx) => `
+    <div class="p-4 border-2 border-gray-200 dark:border-dark-border rounded-lg bg-gray-50 dark:bg-dark-bg">
+      <div class="flex justify-between items-center mb-2">
+        <span class="font-bold">Ítem ${idx + 1}</span>
+        <button type="button" onclick="removeItem(${idx})" class="btn btn-danger p-2 text-sm"><i class="fas fa-trash"></i></button>
+      </div>
+      <div class="mb-2">
+        <label class="label text-sm">Descripción</label>
+        <textarea data-item-desc="${idx}" class="input-field" rows="2" maxlength="600" placeholder="Máx 100 palabras">${item.description || ''}</textarea>
+      </div>
+      <div class="flex gap-2">
+        <div class="flex-1">
+          <label class="label text-sm">Costo</label>
+          <input type="number" data-item-cost="${idx}" class="input-field" step="0.01" min="0" value="${item.cost || 0}" />
+        </div>
+        <div class="flex items-end">
+          <button type="button" onclick="startDictation(${idx})" class="btn btn-primary p-3" title="Dictar por voz" id="micBtn-${idx}">
+            <i class="fas fa-microphone"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+  // Bind auto-total
+  container.querySelectorAll('[data-item-cost]').forEach(inp => {
+    inp.addEventListener('input', autoCalcTotal);
+  });
+}
+
+function addItem() {
+  const items = getCurrentItems();
+  if (items.length >= MAX_ITEMS) {
+    alert(`Máximo ${MAX_ITEMS} ítems permitidos.`);
+    return;
+  }
+  items.push({ description: '', cost: 0 });
+  renderItems(items);
+}
+
+function removeItem(idx) {
+  const items = getCurrentItems();
+  items.splice(idx, 1);
+  if (items.length === 0) items.push({ description: '', cost: 0 });
+  renderItems(items);
+  autoCalcTotal();
+}
+
+$('addItemBtn').addEventListener('click', addItem);
+
+function getCurrentItems() {
+  const items = [];
+  const descs = document.querySelectorAll('[data-item-desc]');
+  const costs = document.querySelectorAll('[data-item-cost]');
+  descs.forEach((d, i) => {
+    items.push({ description: d.value, cost: parseFloat(costs[i].value) || 0 });
+  });
+  return items;
+}
+
+function autoCalcTotal() {
+  const items = getCurrentItems();
+  const sum = items.reduce((acc, it) => acc + (parseFloat(it.cost) || 0), 0);
+  $('totalAmount').value = sum.toFixed(2);
+}
+
+/* ========== VOICE DICTATION ========== */
+function startDictation(idx) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('Su navegador no soporta reconocimiento de voz.'); return; }
+  const recognition = new SR();
+  recognition.lang = 'es-ES';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  const micBtn = $('micBtn-' + idx);
+  micBtn.classList.add('listening','bg-red-600');
+  micBtn.innerHTML = '<i class="fas fa-stop"></i>';
+
+  recognition.onresult = (e) => {
+    const text = e.results[0][0].transcript;
+    const textarea = document.querySelector(`[data-item-desc="${idx}"]`);
+    textarea.value = ((textarea.value + ' ' + text).trim()).slice(0, 600);
+  };
+  recognition.onend = () => {
+    micBtn.classList.remove('listening','bg-red-600');
+    micBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+  };
+  recognition.onerror = (e) => {
+    console.error(e);
+    micBtn.classList.remove('listening','bg-red-600');
+    micBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+    alert('Error en reconocimiento de voz: ' + e.error);
+  };
+  recognition.start();
+}
+
+/* ========== FORM SUBMIT ========== */
+$('orderForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('clientName').value.trim();
+  const phone = $('clientPhone').value.trim();
+  if (!name || !phone) { alert('Nombre y teléfono son obligatorios.'); return; }
+
+  const measures = {};
+  document.querySelectorAll('[data-measure]').forEach(inp => {
+    if (inp.value.trim()) measures[inp.dataset.measure] = inp.value.trim();
+  });
+
+  const items = getCurrentItems().filter(it => it.description.trim() || it.cost > 0);
+  const total = parseFloat($('totalAmount').value) || 0;
+
+  const order = {
+    id: state.currentEditId || uid(),
+    name, phone, measures, items,
+    total,
+    paymentStatus: $('paymentStatus').value,
+    deliveryDate: $('deliveryDate').value,
+    status: 'pendiente',
+    createdAt: state.currentEditId ? (state.orders.find(o => o.id === state.currentEditId)?.createdAt || new Date().toISOString()) : new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (state.currentEditId) {
+    const idx = state.orders.findIndex(o => o.id === state.currentEditId);
+    if (idx >= 0) {
+      order.status = state.orders[idx].status;
+      state.orders[idx] = order;
+    }
+  } else {
+    state.orders.push(order);
+  }
+
+  saveOrders();
+  resetForm();
+  renderAll();
+  alert('✅ Pedido guardado correctamente.');
+});
+
+$('resetFormBtn').addEventListener('click', resetForm);
+
+function resetForm() {
+  state.currentEditId = null;
+  $('orderForm').reset();
+  $('orderId').value = '';
+  $('formTitle').textContent = 'Nuevo Pedido';
+  renderItems([{ description: '', cost: 0 }]);
+  $('totalAmount').value = '0.00';
+}
+
+function editOrder(id) {
+  const order = state.orders.find(o => o.id === id);
+  if (!order) return;
+  state.currentEditId = id;
+  $('formTitle').textContent = 'Editar Pedido';
+  $('clientName').value = order.name;
+  $('clientPhone').value = order.phone;
+  $('deliveryDate').value = order.deliveryDate || '';
+  $('paymentStatus').value = order.paymentStatus || 'pendiente';
+  $('totalAmount').value = order.total || 0;
+  document.querySelectorAll('[data-measure]').forEach(inp => {
+    inp.value = order.measures?.[inp.dataset.measure] || '';
+  });
+  renderItems(order.items && order.items.length ? order.items : [{ description: '', cost: 0 }]);
+  // Switch to pedidos tab
+  document.querySelector('[data-tab="pedidos"]').click();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ========== AGENDA ========== */
+function renderAgenda() {
+  const list = $('agendaList');
+  const today = new Date().toISOString().slice(0,10);
+  const upcoming = state.orders
+    .filter(o => o.deliveryDate && o.deliveryDate >= today && o.status !== 'descartada')
+    .sort((a,b) => a.deliveryDate.localeCompare(b.deliveryDate));
+
+  if (upcoming.length === 0) {
+    list.innerHTML = '<p class="text-center text-gray-500 py-6"><i class="fas fa-inbox text-3xl mb-2"></i><br>No hay pedidos pendientes.</p>';
+    return;
+  }
+
+  list.innerHTML = upcoming.map(o => {
+    const statusClass = 'status-' + (o.status || 'pendiente');
+    const statusLabel = { pendiente:'Pendiente', completada:'Completada', aplazada:'Aplazada', descartada:'Descartada' }[o.status] || 'Pendiente';
+    return `
+      <div class="p-4 border-2 ${statusClass} rounded-lg">
+        <div class="flex justify-between items-start mb-2">
+          <div>
+            <h4 class="font-bold text-lg">${escapeHtml(o.name)}</h4>
+            <p class="text-sm"><i class="fas fa-phone"></i> ${escapeHtml(o.phone)}</p>
+          </div>
+          <span class="text-xs font-bold px-2 py-1 rounded bg-white dark:bg-dark-bg">${formatDate(o.deliveryDate)}</span>
+        </div>
+        <p class="font-bold mb-2">Total: $${o.total.toFixed(2)}</p>
+        <p class="text-xs mb-2">Pago: <strong>${paymentLabel(o.paymentStatus)}</strong></p>
+        <div class="flex flex-wrap gap-1">
+          <button onclick="updateStatus('${o.id}','completada')" class="btn btn-success text-xs py-1 px-2"><i class="fas fa-check"></i> Completada</button>
+          <button onclick="updateStatus('${o.id}','aplazada')" class="btn btn-warning text-xs py-1 px-2"><i class="fas fa-clock"></i> Aplazada</button>
+          <button onclick="updateStatus('${o.id}','descartada')" class="btn btn-danger text-xs py-1 px-2"><i class="fas fa-times"></i> Descartada</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateStatus(id, status) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  o.status = status;
+  o.updatedAt = new Date().toISOString();
+  saveOrders();
+  renderAll();
+}
+
+/* ========== HISTORY ========== */
+function renderHistory() {
+  const list = $('historyList');
+  const q = ($('searchInput').value || '').toLowerCase().trim();
+  let filtered = state.orders.slice().sort((a,b) => (b.updatedAt||'').localeCompare(a.updatedAt||''));
+  if (q) filtered = filtered.filter(o => o.name.toLowerCase().includes(q) || o.phone.includes(q));
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<p class="text-center text-gray-500 py-6">No hay pedidos.</p>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(o => {
+    const statusClass = 'status-' + (o.status || 'pendiente');
+    const statusLabel = { pendiente:'Pendiente', completada:'Completada', aplazada:'Aplazada', descartada:'Descartada' }[o.status] || 'Pendiente';
+    return `
+      <div class="p-4 border-2 ${statusClass} rounded-lg">
+        <div class="flex flex-wrap justify-between items-start gap-2 mb-2">
+          <div>
+            <h4 class="font-bold text-lg">${escapeHtml(o.name)}</h4>
+            <p class="text-sm"><i class="fas fa-phone"></i> ${escapeHtml(o.phone)}</p>
+            ${o.deliveryDate ? `<p class="text-sm"><i class="fas fa-calendar"></i> Entrega: ${formatDate(o.deliveryDate)}</p>` : ''}
+          </div>
+          <div class="text-right">
+            <p class="font-bold text-xl">$${o.total.toFixed(2)}</p>
+            <p class="text-xs">${paymentLabel(o.paymentStatus)}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button onclick="viewDetail('${o.id}')" class="btn btn-primary text-sm py-2 px-3"><i class="fas fa-eye"></i> Ver</button>
+          <button onclick="editOrder('${o.id}')" class="btn btn-warning text-sm py-2 px-3"><i class="fas fa-edit"></i> Editar</button>
+          <button onclick="downloadPDF('${o.id}')" class="btn btn-success text-sm py-2 px-3"><i class="fas fa-file-pdf"></i> PDF</button>
+          <button onclick="deleteOrder('${o.id}')" class="btn btn-danger text-sm py-2 px-3"><i class="fas fa-trash"></i> Borrar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+$('searchInput').addEventListener('input', renderHistory);
+
+function deleteOrder(id) {
+  if (!confirm('¿Eliminar este pedido? Esta acción no se puede deshacer.')) return;
+  state.orders = state.orders.filter(o => o.id !== id);
+  saveOrders();
+  renderAll();
+}
+
+/* ========== DETAIL MODAL ========== */
+function viewDetail(id) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  const content = $('detailContent');
+  content.innerHTML = `
+    <div class="space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div><strong>Cliente:</strong> ${escapeHtml(o.name)}</div>
+        <div><strong>Teléfono:</strong> ${escapeHtml(o.phone)}</div>
+        <div><strong>Entrega:</strong> ${o.deliveryDate ? formatDate(o.deliveryDate) : '—'}</div>
+        <div><strong>Pago:</strong> ${paymentLabel(o.paymentStatus)}</div>
+      </div>
+      ${Object.keys(o.measures || {}).length ? `
+        <div>
+          <h3 class="font-bold mb-2"><i class="fas fa-ruler"></i> Medidas</h3>
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            ${Object.entries(o.measures).map(([k,v]) => `<div class="p-2 bg-gray-100 dark:bg-dark-bg rounded"><strong>${k}:</strong> ${escapeHtml(v)}</div>`).join('')}
+          </div>
+        </div>` : ''}
+      <div>
+        <h3 class="font-bold mb-2"><i class="fas fa-list"></i> Ítems</h3>
+        <div class="space-y-2">
+          ${(o.items || []).map((it, i) => `
+            <div class="p-3 bg-gray-100 dark:bg-dark-bg rounded">
+              <div class="flex justify-between"><strong>Ítem ${i+1}</strong><span>$${(it.cost||0).toFixed(2)}</span></div>
+              <p class="text-sm">${escapeHtml(it.description || '—')}</p>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      <div class="p-4 bg-blue-100 dark:bg-blue-900 rounded-lg text-center">
+        <p class="text-sm">TOTAL FINAL</p>
+        <p class="text-3xl font-bold">$${o.total.toFixed(2)}</p>
+        <p class="font-bold mt-1">${paymentLabel(o.paymentStatus)}</p>
+      </div>
+    </div>
+  `;
+  $('detailModal').classList.remove('hidden');
+}
+
+function closeModal(id) { $(id).classList.add('hidden'); }
+
+/* ========== PDF ========== */
+function downloadPDF(id) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let y = 20;
+
+  // Header
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(20);
+  doc.setFont('helvetica','bold');
+  doc.text('SASTRERIA - REPORTE DE PEDIDO', 105, 15, { align: 'center' });
+  doc.setFontSize(11);
+  doc.setFont('helvetica','normal');
+  doc.text(`Fecha de entrega: ${o.deliveryDate ? formatDate(o.deliveryDate) : 'No definida'}`, 105, 23, { align: 'center' });
+
+  y = 40;
+  doc.setTextColor(30, 30, 30);
+  doc.setFontSize(14);
+  doc.setFont('helvetica','bold');
+  doc.text(o.name, 14, y); y += 7;
+  doc.setFontSize(10);
+  doc.setFont('helvetica','normal');
+  doc.text(`Telefono: ${o.phone}`, 14, y); y += 5;
+  doc.text(`Pedido ID: ${o.id}`, 14, y); y += 5;
+  doc.text(`Creado: ${new Date(o.createdAt).toLocaleString('es-ES')}`, 14, y); y += 10;
+
+  // Measures
+  const measures = o.measures || {};
+  if (Object.keys(measures).length) {
+    doc.setFontSize(12);
+    doc.setFont('helvetica','bold');
+    doc.text('MEDIDAS:', 14, y); y += 6;
+    doc.setFontSize(10);
+    doc.setFont('helvetica','normal');
+    Object.entries(measures).forEach(([k,v]) => {
+      doc.text(`${k}: ${v}`, 18, y); y += 5;
+    });
+    y += 3;
+  }
+
+  // Items
+  doc.setFontSize(12);
+  doc.setFont('helvetica','bold');
+  doc.text('ITEMS DEL PEDIDO:', 14, y); y += 6;
+  doc.setFontSize(10);
+  doc.setFont('helvetica','normal');
+  (o.items || []).forEach((it, i) => {
+    if (y > 260) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica','bold');
+    doc.text(`Item ${i+1} - $${(it.cost||0).toFixed(2)}`, 14, y); y += 5;
+    doc.setFont('helvetica','normal');
+    const desc = it.description || 'Sin descripcion';
+    const lines = doc.splitTextToSize(desc, 180);
+    doc.text(lines, 18, y); y += lines.length * 5 + 3;
+  });
+
+  // Footer total
+  if (y > 240) { doc.addPage(); y = 20; }
+  y += 5;
+  const paid = ['efectivo','transferencia'].includes(o.paymentStatus);
+  const canceled = o.paymentStatus === 'cancelado';
+  const statusColor = paid ? [34,197,94] : canceled ? [239,68,68] : [234,179,8];
+  doc.setFillColor(...statusColor);
+  doc.rect(14, y, 182, 25, 'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(14);
+  doc.setFont('helvetica','bold');
+  doc.text(`TOTAL FINAL: $${o.total.toFixed(2)}`, 20, y + 10);
+  doc.setFontSize(12);
+  const statusTxt = paid ? 'PAGADO' : canceled ? 'CANCELADO' : 'PENDIENTE';
+  doc.text(`ESTADO: ${statusTxt}`, 20, y + 19);
+
+  doc.save(`Pedido_${o.name.replace(/\s+/g,'_')}_${o.id}.pdf`);
+}
+
+/* ========== HELPERS ========== */
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function formatDate(d) {
+  if (!d) return '';
+  const [y,m,day] = d.split('-');
+  return `${day}/${m}/${y}`;
+}
+function paymentLabel(s) {
+  return { pendiente:'⏳ Pendiente', efectivo:'💵 Pagado Efectivo', transferencia:'🏦 Pagado Transferencia', cancelado:'❌ Cancelado' }[s] || '⏳ Pendiente';
+}
+
+/* ========== RENDER ALL ========== */
+function renderAll() {
+  renderMeasures();
+  renderItems([{ description: '', cost: 0 }]);
+  renderAgenda();
+  if (!$('tab-historial').classList.contains('hidden')) renderHistory();
+}
+
+/* ========== INIT ========== */
+initDarkMode();
+checkAuth();
+</script>
+</body>
+</html>
